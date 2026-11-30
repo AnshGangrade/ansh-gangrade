@@ -58,8 +58,8 @@ def reconcile(st):
         elif len(segments) == 1 and abs(labels.iloc[0]-anchor) <= pd.Timedelta(hours=2):
             first = 0
         else:
-            st.flag("metadata", anchors[0].utc, anchors[-1].utc, "unresolved clock offset", "exclude",
-                    f"Valid RMC fixes imply UTC minus logger {minutes:+d} minutes but the record boundary is ambiguous; withhold time-dependent use.")
+            st.flag("all", anchors[0].logger, anchors[-1].logger, "unresolved clock offset", "exclude",
+                    f"Valid RMC fixes imply UTC minus logger {minutes:+d} minutes but the record boundary is ambiguous; withhold these logger labels pending alignment.")
             continue
         offsets[first:] = minutes
         previous = minutes
@@ -73,11 +73,11 @@ def reconcile(st):
     st.mark("all", d.index[replay], "identical replay", "correct",
             "Rows repeat the timestamp and every channel value; retain one identical copy.")
     d = d.iloc[~replay]
-    conflicts = d.index.duplicated(keep=False)
-    conflict_times = d.index[conflicts]
-    st.mark("all", conflict_times, "conflicting duplicate", "exclude",
+    conflict_mask = d.index.duplicated(keep=False)
+    conflicts = d.index[conflict_mask]
+    st.mark("all", conflicts, "conflicting duplicate", "exclude",
             "Different measurements share this UTC label; withhold both pending clock evidence.")
-    d = d.iloc[~conflicts].sort_index()
+    d = d.iloc[~conflict_mask].sort_index()
     st.data = d
     if d.empty:
         return
@@ -87,7 +87,7 @@ def reconcile(st):
     st.mark("all", d.index[phase != nominal], "off cadence", "exclude",
             "Timestamp falls outside the dominant phase of the declared logging interval.")
     grid = pd.date_range(d.index[0]+nominal, d.index[-1], freq=step)
-    st.mark("all", grid.difference(d.index).difference(conflict_times),
+    st.mark("all", grid.difference(d.index).difference(conflicts),
             "missing intervals", "exclude", "Expected logger intervals are absent; leave the gap unfilled.")
 
 

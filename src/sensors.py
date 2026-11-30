@@ -90,6 +90,26 @@ def pressure(st, peer):
                 f"Pressure moves {x.diff().loc[t]:+.1f} hPa in one sample and the three-day peer-relative median changes {post.median()-pre.median():+.1f} hPa; withhold until reference calibration.")
 
 
+def silent_sensors(st, stations):
+    """Night, calm air and saturation are ordinary unless other evidence disagrees."""
+    settings = (("ghi_wm2", 0, 300), ("wind_kmh", 0, 5), ("rh_pct", 100, 60))
+    for channel, constant, threshold in settings:
+        x = st.data[channel]
+        for a,b in runs(x.index[x==constant],st.step):
+            if b-a < pd.Timedelta(hours=36):
+                continue
+            peer = peer_series(stations,st.sid,channel).loc[a:b]
+            evidence = peer < threshold if channel=="rh_pct" else peer > threshold
+            if evidence.sum()*st.step < pd.Timedelta(hours=8):
+                continue
+            if channel=="ghi_wm2":
+                st.mark(channel,peer.index[evidence],"silent daylight sensor","exclude",
+                        "Solar output stayed at zero for over 36 hours while peers exceeded 300 W/m² for at least eight hours; omit those bright intervals.")
+            else:
+                st.flag(channel,a,b,"peer-contradicted flatline","exclude",
+                        f"Exactly {constant} persisted for over 36 hours with at least eight hours of contrasting peer readings (median threshold {threshold}).")
+
+
 def service_checks(st, stations):
     d = st.data
     for day, note in st.notes:
@@ -165,6 +185,7 @@ def inspect(stations):
         if st.data.empty:
             continue
         basic_checks(st)
+        silent_sensors(st,stations)
         pressure(st,peer_series(stations,st.sid,"pressure_hpa"))
         service_checks(st,stations)
         terrain_keep(st,stations)
