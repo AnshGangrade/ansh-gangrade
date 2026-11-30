@@ -1,0 +1,15 @@
+# Deny by default so a renamed or freshly extracted data pack stays private.
+/*
+!/.gitignore
+!/README.md
+!/DECISIONS.md
+!/requirements.txt
+!/checker.py
+!/flags.csv
+!/report.html
+!/src/
+!/tests/
+!/ai_logs/
+__pycache__/
+*.py[cod]
+.pytest_cache/
